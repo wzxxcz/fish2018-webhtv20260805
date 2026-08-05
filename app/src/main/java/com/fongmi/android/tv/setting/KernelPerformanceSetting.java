@@ -11,12 +11,12 @@ public final class KernelPerformanceSetting {
 
     public static int getBuffer(int kernel) {
         ensureMigrated();
-        return clamp(Prefers.getInt(key(kernel, "buffer"), 1), 1, 10);
+        return clamp(Prefers.getInt(key(kernel, "buffer"), 1), 1, 15);
     }
 
     public static void putBuffer(int kernel, int value) {
         ensureMigrated();
-        Prefers.put(key(kernel, "buffer"), clamp(value, 1, 10));
+        Prefers.put(key(kernel, "buffer"), clamp(value, 1, 15));
     }
 
     public static int getBufferBytesOption(int kernel) {
@@ -131,11 +131,32 @@ public final class KernelPerformanceSetting {
         Prefers.put(key(kernel, "video_prefer"), value);
     }
 
+    static void applyOriginal(int kernel) {
+        putBuffer(kernel, 1);
+        putBufferBytesOption(kernel, 0);
+        putBackBufferOption(kernel, 0);
+        putPlayCacheOption(kernel, 0);
+        putPreload(kernel, false);
+        putPreloadThreads(kernel, 1);
+        putPreloadSizeMb(kernel, PreloadSetting.MIN_SIZE_MB);
+        putPreloadTimeSeconds(kernel, PreloadSetting.MAX_TIME_SECONDS);
+        putAudioPassThrough(kernel, true);
+        putPreferAac(kernel, false);
+        putAudioPrefer(kernel, false);
+        putVideoPrefer(kernel, false);
+    }
+
     public static void applyPreset(int kernel, int profile) {
-        if (profile == PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT) {
-            putBuffer(kernel, kernel == PlayerSetting.EXO ? exoBufferForPreset(profile) : 5);
-            putBufferBytesOption(kernel, kernel == PlayerSetting.EXO ? exoBufferBytesOptionForPreset(profile) : 1);
-            putBackBufferOption(kernel, 0);
+        if (profile == PlaybackPerformanceSetting.PROFILE_ORIGINAL) {
+            applyOriginal(kernel);
+        } else if (profile == PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT
+                || profile == PlaybackPerformanceSetting.PROFILE_COMPATIBLE) {
+            putBuffer(kernel, kernel == PlayerSetting.EXO ? exoBufferForPreset(profile)
+                    : kernel == PlayerSetting.MPV ? mpvBufferForPreset(profile) : 5);
+            putBufferBytesOption(kernel, kernel == PlayerSetting.EXO ? exoBufferBytesOptionForPreset(profile)
+                    : kernel == PlayerSetting.MPV ? mpvBufferBytesOptionForPreset(profile) : 1);
+            putBackBufferOption(kernel, kernel == PlayerSetting.MPV
+                    ? mpvBackBufferOptionForPreset(profile) : 0);
             putPlayCacheOption(kernel, 0);
             putPreload(kernel, false);
             putPreloadThreads(kernel, preloadThreadsForPreset(profile));
@@ -145,23 +166,13 @@ public final class KernelPerformanceSetting {
             putPreferAac(kernel, true);
             putAudioPrefer(kernel, false);
             putVideoPrefer(kernel, false);
-        } else if (profile == PlaybackPerformanceSetting.PROFILE_COMPATIBLE) {
-            putBuffer(kernel, kernel == PlayerSetting.EXO ? exoBufferForPreset(profile) : 5);
-            putBufferBytesOption(kernel, kernel == PlayerSetting.EXO ? exoBufferBytesOptionForPreset(profile) : 1);
-            putBackBufferOption(kernel, 1);
-            putPlayCacheOption(kernel, 1);
-            putPreload(kernel, false);
-            putPreloadThreads(kernel, preloadThreadsForPreset(profile));
-            putPreloadSizeMb(kernel, 128);
-            putPreloadTimeSeconds(kernel, preloadTimeForPreset(profile));
-            putAudioPassThrough(kernel, false);
-            putPreferAac(kernel, true);
-            putAudioPrefer(kernel, false);
-            putVideoPrefer(kernel, false);
         } else {
-            putBuffer(kernel, kernel == PlayerSetting.EXO ? exoBufferForPreset(profile) : 10);
-            putBufferBytesOption(kernel, kernel == PlayerSetting.EXO ? exoBufferBytesOptionForPreset(profile) : 3);
-            putBackBufferOption(kernel, 2);
+            putBuffer(kernel, kernel == PlayerSetting.EXO ? exoBufferForPreset(profile)
+                    : kernel == PlayerSetting.MPV ? mpvBufferForPreset(profile) : 10);
+            putBufferBytesOption(kernel, kernel == PlayerSetting.EXO ? exoBufferBytesOptionForPreset(profile)
+                    : kernel == PlayerSetting.MPV ? mpvBufferBytesOptionForPreset(profile) : 3);
+            putBackBufferOption(kernel, kernel == PlayerSetting.EXO ? exoBackBufferOptionForPreset(profile)
+                    : kernel == PlayerSetting.MPV ? mpvBackBufferOptionForPreset(profile) : 2);
             putPlayCacheOption(kernel, 2);
             putPreload(kernel, true);
             putPreloadThreads(kernel, preloadThreadsForPreset(profile));
@@ -199,21 +210,64 @@ public final class KernelPerformanceSetting {
         putBufferBytesOption(PlayerSetting.EXO, exoBufferBytesOptionForPreset(profile));
     }
 
+    static void applyExoBackBufferPreset(int profile) {
+        putBackBufferOption(PlayerSetting.EXO, exoBackBufferOptionForPreset(profile));
+    }
+
+    static void applyMpvAutoBaselinePreset() {
+        putBuffer(PlayerSetting.MPV, mpvBufferForPreset(PlaybackPerformanceSetting.PROFILE_AUTO));
+        putBufferBytesOption(PlayerSetting.MPV,
+                mpvBufferBytesOptionForPreset(PlaybackPerformanceSetting.PROFILE_AUTO));
+        putBackBufferOption(PlayerSetting.MPV,
+                mpvBackBufferOptionForPreset(PlaybackPerformanceSetting.PROFILE_AUTO));
+    }
+
     static int exoBufferForPreset(int profile) {
         return switch (profile) {
-            case PlaybackPerformanceSetting.PROFILE_COMPATIBLE -> 4;
-            case PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT -> 1;
+            case PlaybackPerformanceSetting.PROFILE_COMPATIBLE,
+                 PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT -> 1;
             default -> 10;
         };
     }
 
     static int exoBufferBytesOptionForPreset(int profile) {
-        return profile == PlaybackPerformanceSetting.PROFILE_RECOMMENDED || profile == PlaybackPerformanceSetting.PROFILE_AUTO ? 2 : 1;
+        return switch (profile) {
+            case PlaybackPerformanceSetting.PROFILE_AUTO -> 0;
+            case PlaybackPerformanceSetting.PROFILE_RECOMMENDED -> 2;
+            default -> 1;
+        };
+    }
+
+    static int exoBackBufferOptionForPreset(int profile) {
+        return 0;
+    }
+
+    static int mpvBufferForPreset(int profile) {
+        return profile == PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT
+                || profile == PlaybackPerformanceSetting.PROFILE_COMPATIBLE ? 5 : 10;
+    }
+
+    static int mpvBufferBytesOptionForPreset(int profile) {
+        return switch (profile) {
+            case PlaybackPerformanceSetting.PROFILE_AUTO -> 0;
+            case PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT,
+                 PlaybackPerformanceSetting.PROFILE_COMPATIBLE -> 1;
+            default -> 3;
+        };
+    }
+
+    static int mpvBackBufferOptionForPreset(int profile) {
+        return switch (profile) {
+            case PlaybackPerformanceSetting.PROFILE_AUTO,
+                 PlaybackPerformanceSetting.PROFILE_LIGHTWEIGHT,
+                 PlaybackPerformanceSetting.PROFILE_COMPATIBLE -> 0;
+            default -> 2;
+        };
     }
 
     private static synchronized void ensureMigrated() {
         if (Prefers.getBoolean(KEY_MIGRATED)) return;
-        int buffer = clamp(Prefers.getInt("buffer"), 1, 10);
+        int buffer = clamp(Prefers.getInt("buffer"), 1, 15);
         int bufferBytes = clamp(Prefers.getInt("buffer_bytes"), 0, 3);
         int backBuffer = clamp(Prefers.getInt("back_buffer"), 0, 3);
         int playCache = clamp(Prefers.getInt("play_cache"), 0, 4);
